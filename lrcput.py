@@ -24,7 +24,7 @@ def has_embedded_lyrics(audio):
     elif isinstance(audio, mutagen.FileType):
         return 'LYRICS' in audio
     elif isinstance(audio, eyed3.core.AudioFile):
-        return audio.tag.lyrics is not None
+        return audio.tag is not None and len(audio.tag.lyrics) > 0
     return False
 
 def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
