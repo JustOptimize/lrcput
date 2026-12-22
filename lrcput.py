@@ -3,11 +3,13 @@ import shutil
 import argparse
 from mutagen.flac import FLAC
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
+from mutagen.oggvorbis import OggVorbis
 import eyed3
 from tqdm import tqdm
 
 def has_embedded_lyrics(audio):
-    if isinstance(audio, FLAC):
+    if isinstance(audio, (FLAC, OggOpus, OggVorbis)):
         return 'LYRICS' in audio
     elif isinstance(audio, MP4):
         return '\xa9lyr' in audio.tags
@@ -23,7 +25,9 @@ def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
     audio_files = []
     for root, dirs, files in os.walk(directory):
         for file in files:
-            if file.endswith('.flac') or file.endswith('.mp3') or file.endswith('.m4a'):
+            if (file.endswith('.flac') or file.endswith('.mp3') or 
+                file.endswith('.m4a') or file.endswith('.ogg') or 
+                file.endswith('.opus')):
                 audio_files.append(os.path.join(root, file))
     
     with tqdm(total=len(audio_files), desc='Embedding LRC files', unit='file') as pbar:
@@ -37,6 +41,13 @@ def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
                     audio = None
                     if file.endswith('.flac'):
                         audio = FLAC(audio_path)
+                    elif file.endswith('.opus'):
+                        audio = OggOpus(audio_path)
+                    elif file.endswith('.ogg'):
+                        try:
+                            audio = OggVorbis(audio_path)
+                        except Exception:
+                            audio = OggOpus(audio_path)
                     elif file.endswith('.mp3'):
                         audio = eyed3.load(audio_path)
                     elif file.endswith('.m4a'):
@@ -49,6 +60,17 @@ def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
                 try:
                     if file.endswith('.flac'):
                         audio = FLAC(audio_path)
+                        audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
+                        audio.save()
+                    elif file.endswith('.opus'):
+                        audio = OggOpus(audio_path)
+                        audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
+                        audio.save()
+                    elif file.endswith('.ogg'):
+                        try:
+                            audio = OggVorbis(audio_path)
+                        except Exception:
+                            audio = OggOpus(audio_path)
                         audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
                         audio.save()
                     elif file.endswith('.mp3'):
