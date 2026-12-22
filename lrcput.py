@@ -1,18 +1,28 @@
 import os
 import shutil
 import argparse
-from mutagen.flac import FLAC
+import mutagen
 from mutagen.mp4 import MP4
-from mutagen.oggopus import OggOpus
-from mutagen.oggvorbis import OggVorbis
 import eyed3
 from tqdm import tqdm
 
+def load_audio(audio_path):
+    if audio_path.endswith('.mp3'):
+        return eyed3.load(audio_path)
+    if audio_path.endswith('.m4a'):
+        return MP4(audio_path)
+    # .flac/.ogg/.opus: mutagen.File detects the codec from the content, so an .ogg
+    # holding Vorbis, Opus, FLAC or Speex all load, and all of them use Vorbis comments.
+    audio = mutagen.File(audio_path)
+    if audio is None:
+        raise ValueError("unrecognised audio format")
+    return audio
+
 def has_embedded_lyrics(audio):
-    if isinstance(audio, (FLAC, OggOpus, OggVorbis)):
-        return 'LYRICS' in audio
-    elif isinstance(audio, MP4):
+    if isinstance(audio, MP4):
         return '\xa9lyr' in audio.tags
+    elif isinstance(audio, mutagen.FileType):
+        return 'LYRICS' in audio
     elif isinstance(audio, eyed3.core.AudioFile):
         return audio.tag.lyrics is not None
     return False
@@ -37,51 +47,27 @@ def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
             lrc_path = os.path.join(os.path.dirname(audio_path), lrc_file)
             
             if os.path.exists(lrc_path):
-                if skip_existing:
-                    audio = None
-                    if file.endswith('.flac'):
-                        audio = FLAC(audio_path)
-                    elif file.endswith('.opus'):
-                        audio = OggOpus(audio_path)
-                    elif file.endswith('.ogg'):
-                        try:
-                            audio = OggVorbis(audio_path)
-                        except Exception:
-                            audio = OggOpus(audio_path)
-                    elif file.endswith('.mp3'):
-                        audio = eyed3.load(audio_path)
-                    elif file.endswith('.m4a'):
-                        audio = MP4(audio_path)
-                    if has_embedded_lyrics(audio):
+                try:
+                    # Loading is inside the try so one unreadable file is reported as
+                    # failed instead of aborting the whole run (also with -s).
+                    audio = load_audio(audio_path)
+                    if skip_existing and has_embedded_lyrics(audio):
                         pbar.set_postfix({"status": "skipped"})
                         pbar.update(1)
                         continue
-                
-                try:
-                    if file.endswith('.flac'):
-                        audio = FLAC(audio_path)
-                        audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
+
+                    with open(lrc_path, 'r', encoding='utf-8') as f:
+                        lyrics = f.read()
+                    if isinstance(audio, MP4):
+                        audio.tags['\xa9lyr'] = lyrics
                         audio.save()
-                    elif file.endswith('.opus'):
-                        audio = OggOpus(audio_path)
-                        audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
+                    elif isinstance(audio, mutagen.FileType):
+                        audio['LYRICS'] = lyrics
                         audio.save()
-                    elif file.endswith('.ogg'):
-                        try:
-                            audio = OggVorbis(audio_path)
-                        except Exception:
-                            audio = OggOpus(audio_path)
-                        audio['LYRICS'] = open(lrc_path, 'r', encoding='utf-8').read()
-                        audio.save()
-                    elif file.endswith('.mp3'):
-                        audio = eyed3.load(audio_path)
+                    else:
                         tag = audio.tag
-                        tag.lyrics.set(open(lrc_path, 'r', encoding='utf-8').read())
+                        tag.lyrics.set(lyrics)
                         tag.save(version=eyed3.id3.ID3_V2_3)
-                    elif file.endswith('.m4a'):
-                        audio = MP4(audio_path)
-                        audio.tags['\xa9lyr'] = open(lrc_path, 'r', encoding='utf-8').read()
-                        audio.save()
                     
                     embedded_lyrics_files += 1
                     pbar.set_postfix({"status": f"embedded: {file}"})
@@ -107,7 +93,7 @@ def embed_lrc(directory, skip_existing, reduce_lrc, recursive):
     return len(audio_files), embedded_lyrics_files, failed_files
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='Embed LRC files into audio files (FLAC, MP3, and M4A) and optionally reduce LRC files.')
+    parser = argparse.ArgumentParser(description='Embed LRC files into audio files (FLAC, MP3, M4A, OGG and Opus) and optionally reduce LRC files.')
     parser.add_argument('-d', '--directory', required=True, help='Directory containing audio and LRC files')
     parser.add_argument('-s', '--skip', action='store_true', help='Skip files that already have embedded lyrics')
     parser.add_argument('-r', '--reduce', action='store_true', help='Reduce (delete) LRC files after embedding')

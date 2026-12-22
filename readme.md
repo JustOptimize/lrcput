@@ -1,6 +1,6 @@
 # Audio Lyrics Embedding Script (lrcput.py)
 
-The `lrcput.py` script allows you to embed LRC (Lyrics) files into both FLAC, M4A and MP3 audio files. It supports specifying a directory containing the audio files and their corresponding LRC files with the same name.
+The `lrcput.py` script allows you to embed LRC (Lyrics) files into FLAC, M4A, MP3, OGG and Opus audio files. It supports specifying a directory containing the audio files and their corresponding LRC files with the same name.
 
 **this script was designed to embed lyrics acquired from [lrcget](https://github.com/tranxuanthang/lrcget)**
 
@@ -14,7 +14,7 @@ The `lrcput.py` script allows you to embed LRC (Lyrics) files into both FLAC, M4
 
 ## Usage
 
-1. Place your audio files (FLAC or M4A or MP3) and their corresponding LRC files in the same directory.
+1. Place your audio files (FLAC, M4A, MP3, OGG or Opus) and their corresponding LRC files in the same directory.
 
 2. Open a terminal or command prompt.
 
